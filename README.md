@@ -1,1 +1,23 @@
-# fkart-delivery-mny
+# Payment & Earnings Tracker — ₹
+
+Send money in INR, get it back with extra after a few days, and track your profit.
+
+Example: Send **₹1,00,000** → Receive **₹1,10,000** = Net **+₹10,000**
+
+## How it works
+
+- Tap the green **+** button to add a new payment: who you sent it to, date sent, amount sent.
+- Later, on the same line, add date received and amount received.
+- **Net is calculated automatically for every line:** Received − Sent.
+- Dashboard shows: Total Net Profit, Total Sent, Total Received, Still Pending, Cumulative Received.
+- Graph shows cumulative profit growing after each repayment.
+
+## Use it
+
+Live site (GitHub Pages): https://jkakarlapudi.github.io/fkart-delivery-mny/
+
+Open `index.html` — no install, no server. Your entries are saved in your browser (localStorage) on your device.
+
+## Files
+
+- `index.html` — the full app (single file)

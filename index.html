@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment & Earnings Tracker — ₹</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f6f7f9;--card:#fff;--text:#111827;--muted:#6b7280;--green:#059669;--green-bg:#ecfdf5;--amber:#d97706;--amber-bg:#fffbeb;--blue:#2563eb;--red:#dc2626;--border:#e5e7eb}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);padding-bottom:110px}
+header{position:sticky;top:0;background:#111827;color:#fff;padding:16px 20px;z-index:10}
+header h1{font-size:19px;line-height:1.2}
+header p{font-size:13px;opacity:.75;margin-top:3px}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.hero{background:#111827;color:#fff;border:none}
+.hero .label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
+.hero .big{font-size:34px;font-weight:800;margin:6px 0 2px}
+.hero .sub{font-size:13px;opacity:.8}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#f9fafb;border:1px solid var(--border);border-radius:12px;padding:12px}
+.stat .l{font-size:12px;color:var(--muted)}
+.stat .v{font-size:18px;font-weight:750;margin-top:4px}
+.stat .v.green{color:var(--green)} .stat .v.amber{color:var(--amber)} .stat .v.blue{color:var(--blue)}
+h2{font-size:16px;margin-bottom:8px}
+.muted{color:var(--muted);font-size:13px;line-height:1.5}
+#chart{width:100%;height:220px;display:block}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.filters{display:flex;gap:8px;margin:4px 0 12px}
+.filters button{flex:1;padding:9px;border-radius:999px;border:1px solid var(--border);background:#fff;font-weight:600;cursor:pointer}
+.filters button.active{background:#111827;color:#fff;border-color:#111827}
+.row{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px}
+.row-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.name{font-weight:750;font-size:16px}
+.date{font-size:12px;color:var(--muted);margin-top:2px}
+.badge{font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;white-space:nowrap}
+.badge.done{background:var(--green-bg);color:var(--green)}
+.badge.pending{background:var(--amber-bg);color:var(--amber)}
+.money{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px;text-align:left}
+.money .l{font-size:11px;color:var(--muted)}
+.money .v{font-size:15px;font-weight:700;margin-top:2px}
+.money .v.net{color:var(--green)} .money .v.net.neg{color:var(--red)}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+.actions{display:flex;gap:8px;margin-top:12px}
+.actions button{flex:1;padding:9px;border-radius:10px;border:1px solid var(--border);background:#f9fafb;font-weight:650;cursor:pointer}
+.actions button.primary{background:#059669;color:#fff;border-color:#059669}
+.actions button.danger{color:var(--red);flex:0 0 72px}
+.empty{text-align:center;padding:28px 12px;color:var(--muted)}
+.fab{position:fixed;right:18px;bottom:20px;width:62px;height:62px;border-radius:50%;background:#059669;color:#fff;border:none;font-size:34px;line-height:1;cursor:pointer;box-shadow:0 8px 22px rgba(5,150,105,.4);z-index:20}
+.fab-label{position:fixed;right:90px;bottom:38px;background:#111827;color:#fff;font-size:13px;padding:7px 10px;border-radius:999px;z-index:20}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:30}
+.modal-bg.open{display:flex}
+.modal{background:#fff;width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:20px;max-height:92vh;overflow:auto}
+.modal h2{font-size:19px}
+label{display:block;font-size:13px;font-weight:650;margin:14px 0 5px}
+input,textarea{width:100%;padding:11px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:16px;font-family:inherit}
+input:focus,textarea:focus{outline:2px solid #059669;border-color:#059669}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.net-preview{background:var(--green-bg);border-radius:12px;padding:12px;margin-top:14px;font-size:14px;line-height:1.6}
+.net-preview b{font-size:18px;color:var(--green)}
+.btn-row{display:flex;gap:10px;margin-top:16px}
+.btn-row button{flex:1;padding:13px;border-radius:12px;border:none;font-size:16px;font-weight:700;cursor:pointer}
+.btn-save{background:#059669;color:#fff}
+.btn-cancel{background:#f3f4f6}
+@media(min-width:640px){.modal-bg{align-items:center}.modal{border-radius:20px}}
+</style>
+</head>
+<body>
+<header><h1>💰 Payment &amp; Earnings Tracker</h1><p>Send in ₹ &nbsp;•&nbsp; Get back more &nbsp;•&nbsp; See your profit grow</p></header>
+<div class="wrap">
+
+  <div class="card hero">
+    <div class="label">Total Net Profit</div>
+    <div class="big" id="totalProfit">₹0</div>
+    <div class="sub" id="profitSub">0 completed • 0 pending</div>
+  </div>
+
+  <div class="grid">
+    <div class="stat"><div class="l">Total Sent</div><div class="v" id="totalSent">₹0</div></div>
+    <div class="stat"><div class="l">Total Received</div><div class="v blue" id="totalReceived">₹0</div></div>
+    <div class="stat"><div class="l">Still Pending (out)</div><div class="v amber" id="totalPending">₹0</div></div>
+    <div class="stat"><div class="l">Cumulative Received</div><div class="v green" id="cumulative">₹0</div></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>📈 How your money is growing</h2>
+    <p class="muted">Cumulative profit after each repayment. It climbs every time you get money back.</p>
+    <canvas id="chart" width="700" height="220"></canvas>
+    <div class="legend"><span><span class="dot" style="background:#059669"></span>Cumulative profit</span><span id="chartNote">Add a completed payment to see the line.</span></div>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;margin:18px 2px 0">
+    <h2 style="margin:0">Your payments</h2>
+    <span class="muted" id="countLabel"></span>
+  </div>
+  <div class="filters">
+    <button data-f="all" class="active">All</button>
+    <button data-f="pending">Pending</button>
+    <button data-f="completed">Completed</button>
+  </div>
+  <div id="list"></div>
+</div>
+
+<button class="fab" id="fab" aria-label="Add payment">+</button>
+<div class="fab-label">Add payment</div>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h2 id="modalTitle">Add new payment</h2>
+    <p class="muted">Enter sent money now. Add received money later on the same line.</p>
+    <form id="form">
+      <input type="hidden" id="editId">
+      <label for="person">Sent to (person / name)</label>
+      <input id="person" placeholder="e.g. Rahul" required>
+      <div class="two">
+        <div><label for="sentAmount">Amount sent (₹)</label><input id="sentAmount" type="number" min="0" step="1" placeholder="100000" required></div>
+        <div><label for="sentDate">Date sent</label><input id="sentDate" type="date" required></div>
+      </div>
+      <div class="two">
+        <div><label for="recvAmount">Amount received (₹) — optional</label><input id="recvAmount" type="number" min="0" step="1" placeholder="110000"></div>
+        <div><label for="recvDate">Date received</label><input id="recvDate" type="date"></div>
+      </div>
+      <label for="note">Note (optional)</label>
+      <input id="note" placeholder="e.g. Will return after his payment">
+      <div class="net-preview" id="netPreview">Net: — &nbsp;•&nbsp; Enter sent &amp; received to see profit live.</div>
+      <div class="btn-row">
+        <button type="button" class="btn-cancel" id="cancelBtn">Cancel</button>
+        <button type="submit" class="btn-save">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+const KEY='payment_earnings_tracker_v1';
+let items=JSON.parse(localStorage.getItem(KEY)||'[]');
+let filter='all';
+const inr=n=> '₹'+Number(n||0).toLocaleString('en-IN');
+const fmtDate=d=> d? new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : '—';
+function save(){localStorage.setItem(KEY,JSON.stringify(items)); render();}
+function netOf(it){ return it.received? (Number(it.received)-Number(it.sent)) : null; }
+function render(){
+  const completed=items.filter(i=>i.received);
+  const pending=items.filter(i=>!i.received);
+  const totalSent=items.reduce((s,i)=>s+Number(i.sent||0),0);
+  const totalRecv=completed.reduce((s,i)=>s+Number(i.received||0),0);
+  const totalProfit=completed.reduce((s,i)=>s+netOf(i),0);
+  const pendingAmt=pending.reduce((s,i)=>s+Number(i.sent||0),0);
+  document.getElementById('totalProfit').textContent=(totalProfit>=0?'+':'−')+inr(Math.abs(totalProfit)).slice(0);
+  document.getElementById('totalProfit').textContent=inr(totalProfit);
+  document.getElementById('profitSub').textContent=completed.length+' completed • '+pending.length+' pending • '+(totalSent? ((totalProfit/totalSent*100).toFixed(1)+'% return') : 'No return yet');
+  document.getElementById('totalSent').textContent=inr(totalSent);
+  document.getElementById('totalReceived').textContent=inr(totalRecv);
+  document.getElementById('totalPending').textContent=inr(pendingAmt);
+  document.getElementById('cumulative').textContent=inr(totalRecv);
+  document.getElementById('countLabel').textContent=items.length+' entries';
+  document.querySelectorAll('.filters button').forEach(b=>b.classList.toggle('active',b.dataset.f===filter));
+  const list=document.getElementById('list');
+  const shown=items.filter(i=> filter==='all'?true: filter==='completed'? !!i.received : !i.received);
+  if(!shown.length){ list.innerHTML='<div class="card empty"><div style="font-size:36px">➕</div><p style="margin-top:8px"><b>No payments yet</b><br>Tap the green <b>+</b> button to add your first payment.<br>Example: Send ₹1,00,000 → Receive ₹1,10,000 = Net +₹10,000</p></div>'; }
+  else{
+    list.innerHTML=shown.map(it=>{
+      const net=netOf(it);
+      return `<div class="row">
+        <div class="row-top"><div><div class="name">${escapeHtml(it.person)}</div><div class="date">Sent ${fmtDate(it.sentDate)}${it.received? ' • Received '+fmtDate(it.recvDate):''}</div></div>
+        <span class="badge ${it.received?'done':'pending'}">${it.received?'✓ Completed':'● Pending'}</span></div>
+        <div class="money">
+          <div><div class="l">Sent</div><div class="v">${inr(it.sent)}</div></div>
+          <div><div class="l">Received</div><div class="v">${it.received? inr(it.received):'—'}</div></div>
+          <div><div class="l">Net</div><div class="v net ${net!==null&&net<0?'neg':''}">${net===null?'—':(net>=0?'+':'')+inr(net)}</div></div>
+        </div>
+        ${it.note?`<div class="note">${escapeHtml(it.note)}</div>`:''}
+        <div class="actions">
+          ${it.received? `<button onclick="editItem('${it.id}')">Edit</button>` : `<button class="primary" onclick="editItem('${it.id}')">💰 Money received</button>`}
+          <button class="danger" onclick="delItem('${it.id}')">Delete</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  drawChart(completed);
+}
+function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function drawChart(completed){
+  const c=document.getElementById('chart'), ctx=c.getContext('2d');
+  ctx.clearRect(0,0,c.width,c.height);
+  const note=document.getElementById('chartNote');
+  if(!completed.length){ ctx.fillStyle='#9ca3af'; ctx.font='15px sans-serif'; ctx.fillText('No completed payments yet — your line will appear here.',20,110); note.textContent='Add a completed payment to see the line.'; return; }
+  const sorted=[...completed].sort((a,b)=> (a.recvDate||'').localeCompare(b.recvDate||''));
+  let cum=0; const pts=sorted.map(it=>{ cum+=netOf(it); return {date:it.recvDate, cum}; });
+  const max=Math.max(...pts.map(p=>p.cum),1), min=Math.min(0,...pts.map(p=>p.cum));
+  const padL=58,padR=16,padT=18,padB=28, W=c.width-padL-padR, H=c.height-padT-padB;
+  const X=i=> padL + (pts.length===1? W/2 : i/(pts.length-1)*W);
+  const Y=v=> padT + (1-(v-min)/(max-min||1))*H;
+  ctx.strokeStyle='#e5e7eb'; ctx.fillStyle='#6b7280'; ctx.font='12px sans-serif';
+  [min, (min+max)/2, max].forEach(v=>{ ctx.beginPath(); ctx.moveTo(padL,Y(v)); ctx.lineTo(c.width-padR,Y(v)); ctx.stroke(); ctx.fillText(inr(v),6,Y(v)+4); });
+  ctx.beginPath(); pts.forEach((p,i)=> i? ctx.lineTo(X(i),Y(p.cum)) : ctx.moveTo(X(i),Y(p.cum))); ctx.strokeStyle='#059669'; ctx.lineWidth=3; ctx.stroke();
+  ctx.lineTo(X(pts.length-1),Y(min)); ctx.lineTo(X(0),Y(min)); ctx.closePath(); ctx.fillStyle='rgba(5,150,105,.12)'; ctx.fill();
+  pts.forEach((p,i)=>{ ctx.beginPath(); ctx.arc(X(i),Y(p.cum),5,0,7); ctx.fillStyle='#059669'; ctx.fill(); ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(X(i),Y(p.cum),2,0,7); ctx.fill(); ctx.fillStyle='#374151'; ctx.fillText(fmtDate(p.date), X(i)-28, c.height-8); });
+  note.textContent='Cumulative profit: '+inr(pts[pts.length-1].cum)+' after '+pts.length+' repayment'+(pts.length>1?'s':'')+'.';
+}
+function openModal(it){
+  document.getElementById('modalBg').classList.add('open');
+  document.getElementById('modalTitle').textContent= it? 'Edit / Add received money' : 'Add new payment';
+  document.getElementById('editId').value= it? it.id : '';
+  document.getElementById('person').value= it? it.person : '';
+  document.getElementById('sentAmount').value= it? it.sent : '';
+  document.getElementById('sentDate').value= it? it.sentDate : new Date().toISOString().slice(0,10);
+  document.getElementById('recvAmount').value= it&&it.received? it.received : '';
+  document.getElementById('recvDate').value= it&&it.recvDate? it.recvDate : '';
+  document.getElementById('note').value= it? (it.note||'') : '';
+  updatePreview();
+}
+function closeModal(){document.getElementById('modalBg').classList.remove('open');}
+function updatePreview(){
+  const s=Number(document.getElementById('sentAmount').value||0), r=Number(document.getElementById('recvAmount').value||0);
+  const el=document.getElementById('netPreview');
+  if(!document.getElementById('recvAmount').value){ el.innerHTML='Net: — &nbsp;•&nbsp; Still pending — add received amount when it comes back.'; return; }
+  const net=r-s; el.innerHTML=`Net: <b>${net>=0?'+':''}${inr(net)}</b> &nbsp;•&nbsp; ${s? ((net/s*100).toFixed(1)+'% return') : ''} &nbsp;•&nbsp; Received ${inr(r)} − Sent ${inr(s)}`;
+}
+window.editItem=id=> openModal(items.find(i=>i.id===id));
+window.delItem=id=>{ if(confirm('Delete this entry?')){ items=items.filter(i=>i.id!==id); save(); } };
+document.getElementById('fab').onclick=()=>openModal(null);
+document.getElementById('cancelBtn').onclick=closeModal;
+document.getElementById('modalBg').onclick=e=>{ if(e.target.id==='modalBg') closeModal(); };
+['sentAmount','recvAmount'].forEach(id=>document.getElementById(id).addEventListener('input',updatePreview));
+document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{filter=b.dataset.f; render();});
+document.getElementById('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const id=document.getElementById('editId').value;
+  const data={person:document.getElementById('person').value.trim(), sent:Number(document.getElementById('sentAmount').value), sentDate:document.getElementById('sentDate').value, received:document.getElementById('recvAmount').value? Number(document.getElementById('recvAmount').value): null, recvDate:document.getElementById('recvDate').value||null, note:document.getElementById('note').value.trim()};
+  if(id){ const it=items.find(i=>i.id===id); Object.assign(it,data); }
+  else items.unshift({id:Date.now().toString(), ...data});
+  closeModal(); save();
+});
+render();
+</script>
+</body>
+</html>
