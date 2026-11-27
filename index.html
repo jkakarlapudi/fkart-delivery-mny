@@ -108,6 +108,19 @@ input:focus,textarea:focus{outline:2px solid #059669;border-color:#059669}
     <label for="csvFile">⬆ Import CSV<input id="csvFile" type="file" accept=".csv,text/csv"></label>
   </div>
   <p class="muted" style="margin:-4px 0 12px">Your entries are also saved in this browser. Tap <b>Save to CSV</b> to download them as a file you can keep, open in Excel / Sheets, or send to someone.</p>
+  <div class="card" style="margin-bottom:14px">
+    <h2>⚙️ GitHub save — optional</h2>
+    <p class="muted">Paste a fine-grained GitHub token here to also save every entry straight to <b>data/payments.csv</b> in <b>jkakarlapudi/fkart-delivery-mny</b>. Token stays only in this browser (localStorage), it is never sent anywhere else. Without a token, the app still works — use <b>Save to CSV</b> to download the file.</p>
+    <p class="muted" style="margin-top:6px">Token needs: fine-grained, only this repo, <b>Contents: Read and write</b>.</p>
+    <label for="ghToken">GitHub token</label>
+    <input id="ghToken" type="password" placeholder="github_pat_..." autocomplete="off">
+    <div class="btn-row">
+      <button type="button" class="btn-save" id="saveTokenBtn" style="flex:1;padding:11px;border-radius:10px;border:none;font-weight:700;cursor:pointer;background:#059669;color:#fff">Save token</button>
+      <button type="button" class="btn-cancel" id="clearTokenBtn" style="flex:1;padding:11px;border-radius:10px;border:none;font-weight:700;cursor:pointer">Clear</button>
+      <button type="button" class="btn-cancel" id="loadGhBtn" style="flex:1;padding:11px;border-radius:10px;border:none;font-weight:700;cursor:pointer">Load from GitHub</button>
+    </div>
+    <div class="muted" id="ghStatus" style="margin-top:10px">GitHub save: not set up.</div>
+  </div>
   <div id="list"></div>
 </div>
 
@@ -147,7 +160,7 @@ let items=JSON.parse(localStorage.getItem(KEY)||'[]');
 let filter='all';
 const inr=n=> '₹'+Number(n||0).toLocaleString('en-IN');
 const fmtDate=d=> d? new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : '—';
-function save(){localStorage.setItem(KEY,JSON.stringify(items)); render();}
+function save(){localStorage.setItem(KEY,JSON.stringify(items)); render(); if(ghToken()) githubSaveCSV();}
 function netOf(it){ return it.received? (Number(it.received)-Number(it.sent)) : null; }
 function render(){
   const completed=items.filter(i=>i.received);
@@ -234,6 +247,48 @@ document.getElementById('cancelBtn').onclick=closeModal;
 document.getElementById('modalBg').onclick=e=>{ if(e.target.id==='modalBg') closeModal(); };
 ['sentAmount','recvAmount'].forEach(id=>document.getElementById(id).addEventListener('input',updatePreview));
 document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{filter=b.dataset.f; render();});
+const GH_REPO='jkakarlapudi/fkart-delivery-mny', GH_PATH='data/payments.csv', GH_KEY='payment_tracker_github_token';
+function ghToken(){ return localStorage.getItem(GH_KEY)||''; }
+function ghStatus(msg){ const el=document.getElementById('ghStatus'); if(el) el.textContent=msg; }
+function buildCSV(){
+  const totalSent=items.reduce((s,i)=>s+Number(i.sent||0),0);
+  const totalRecv=items.filter(i=>i.received).reduce((s,i)=>s+Number(i.received||0),0);
+  const totalProfit=items.filter(i=>i.received).reduce((s,i)=>s+netOf(i),0);
+  const head=['Person','Date Sent','Amount Sent (INR)','Date Received','Amount Received (INR)','Net (INR)','Status','Note'];
+  const rows=items.map(it=>[it.person,it.sentDate,it.sent,it.recvDate||'',it.received||'',netOf(it)??'',it.received?'Completed':'Pending',it.note||'']);
+  return [head,...rows,['TOTAL','',totalSent,'',totalRecv,totalProfit,'','']].map(r=>r.map(csvEscape).join(',')).join('\n')+'\n';
+}
+async function githubSaveCSV(){
+  const token=ghToken(); if(!token){ ghStatus('GitHub save: not set up — entry saved in this browser only. Use Save to CSV to download it.'); return false; }
+  ghStatus('Saving to GitHub…');
+  try{
+    const csv=buildCSV();
+    const url='https://api.github.com/repos/'+GH_REPO+'/contents/'+GH_PATH;
+    let sha=null;
+    const get=await fetch(url,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+    if(get.ok){ const j=await get.json(); sha=j.sha; }
+    const put=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({message:'Update payments.csv from Payment & Earnings Tracker',content:btoa(unescape(encodeURIComponent(csv))),sha:sha||undefined})});
+    if(!put.ok){ const t=await put.text(); ghStatus('GitHub save failed ('+put.status+'). Entry is still saved in this browser — use Save to CSV. Check the token has Contents read/write for this repo only.'); console.warn('GitHub save failed',t); return false; }
+    ghStatus('Saved to GitHub ✓ data/payments.csv updated just now.');
+    return true;
+  }catch(e){ ghStatus('GitHub save failed — no internet or token problem. Entry is still saved in this browser.'); return false; }
+}
+async function githubLoadCSV(){
+  const token=ghToken(); if(!token){ alert('Paste your GitHub token in Settings first.'); return; }
+  ghStatus('Loading from GitHub…');
+  try{
+    const res=await fetch('https://api.github.com/repos/'+GH_REPO+'/contents/'+GH_PATH,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+    if(!res.ok){ alert('Could not load from GitHub ('+res.status+').'); ghStatus('GitHub load failed.'); return; }
+    const j=await res.json(); const text=decodeURIComponent(escape(atob(j.content.replace(/\n/g,''))));
+    const lines=text.split(/\r?\n/).filter(l=>l.trim()); if(lines.length<2){ alert('GitHub CSV is empty.'); return; }
+    const head=parseCSVLine(lines[0]).map(h=>h.trim().toLowerCase());
+    const idx=n=>head.findIndex(h=>h.includes(n));
+    const iP=idx('person'), iSD=idx('date sent'), iS=idx('amount sent'), iRD=idx('date received'), iR=idx('amount received'), iN=idx('note');
+    const loaded=[];
+    lines.slice(1).forEach(line=>{ const c=parseCSVLine(line); if((c[iP]||'').trim().toUpperCase()==='TOTAL') return; const sent=Number((c[iS]||'').replace(/[^0-9.-]/g,'')); if(!c[iP]||!sent) return; const recvRaw=(c[iR]||'').replace(/[^0-9.-]/g,''); loaded.push({id:Date.now().toString()+Math.random().toString(36).slice(2,7),person:c[iP].trim(),sentDate:c[iSD]||'',sent,received:recvRaw?Number(recvRaw):null,recvDate:c[iRD]||null,note:iN>=0?c[iN]:''}); });
+    items=loaded; save(); ghStatus('Loaded '+loaded.length+' row(s) from GitHub.');
+  }catch(e){ alert('Could not load from GitHub.'); ghStatus('GitHub load failed.'); }
+}
 function csvEscape(v){ v=String(v??''); return /[",\n]/.test(v)? '"'+v.replace(/"/g,'""')+'"' : v; }
 function exportCSV(){
   const totalSent=items.reduce((s,i)=>s+Number(i.sent||0),0);
@@ -273,6 +328,10 @@ function importCSV(file){
   reader.readAsText(file);
 }
 document.getElementById('csvBtn').onclick=exportCSV;
+document.getElementById('saveTokenBtn').onclick=()=>{ const v=document.getElementById('ghToken').value.trim(); if(!v){ alert('Paste your token first.'); return; } localStorage.setItem(GH_KEY,v); ghStatus('Token saved in this browser only. Next entries will also save to GitHub.'); githubSaveCSV(); };
+document.getElementById('clearTokenBtn').onclick=()=>{ localStorage.removeItem(GH_KEY); document.getElementById('ghToken').value=''; ghStatus('GitHub save: not set up.'); };
+document.getElementById('loadGhBtn').onclick=githubLoadCSV;
+if(ghToken()){ document.getElementById('ghToken').value=ghToken(); ghStatus('GitHub save: token saved in this browser. Entries will also save to data/payments.csv.'); }
 document.getElementById('csvFile').addEventListener('change',e=>{ if(e.target.files[0]) importCSV(e.target.files[0]); e.target.value=''; });
 document.getElementById('form').addEventListener('submit',e=>{
   e.preventDefault();

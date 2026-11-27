@@ -22,6 +22,8 @@ Open `index.html` — no install, no server. Your entries are saved in your brow
 
 Tap **Save to CSV** in the app to download all your entries as `payment-earnings-YYYY-MM-DD.csv` — Person, Date Sent, Amount Sent, Date Received, Amount Received, Net, Status, Note, plus a TOTAL row. Open it in Excel / Google Sheets. Tap **Import CSV** to load a CSV file back into the app.
 
+**Auto-save to GitHub (optional):** in the app, under GitHub save, paste a fine-grained GitHub token (only this repo, Contents: Read and write). The token stays only in that browser. Then every add / edit / delete also writes `data/payments.csv` in this repo. **Never paste your token in chat or share it — paste it only in the app on your own phone.**
+
 ## Files
 
 - `index.html` — the full app (single file)
