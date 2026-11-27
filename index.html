@@ -30,6 +30,10 @@ h2{font-size:16px;margin-bottom:8px}
 .filters{display:flex;gap:8px;margin:4px 0 12px}
 .filters button{flex:1;padding:9px;border-radius:999px;border:1px solid var(--border);background:#fff;font-weight:600;cursor:pointer}
 .filters button.active{background:#111827;color:#fff;border-color:#111827}
+.csv-row{display:flex;gap:8px;margin:0 0 12px}
+.csv-row button,.csv-row label{flex:1;text-align:center;padding:11px;border-radius:12px;border:1px solid var(--border);background:#fff;font-weight:700;cursor:pointer;font-size:14px}
+.csv-row button{background:#111827;color:#fff;border-color:#111827}
+.csv-row input{display:none}
 .row{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px}
 .row-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .name{font-weight:750;font-size:16px}
@@ -99,6 +103,11 @@ input:focus,textarea:focus{outline:2px solid #059669;border-color:#059669}
     <button data-f="pending">Pending</button>
     <button data-f="completed">Completed</button>
   </div>
+  <div class="csv-row">
+    <button id="csvBtn" type="button">⬇ Save to CSV</button>
+    <label for="csvFile">⬆ Import CSV<input id="csvFile" type="file" accept=".csv,text/csv"></label>
+  </div>
+  <p class="muted" style="margin:-4px 0 12px">Your entries are also saved in this browser. Tap <b>Save to CSV</b> to download them as a file you can keep, open in Excel / Sheets, or send to someone.</p>
   <div id="list"></div>
 </div>
 
@@ -225,6 +234,46 @@ document.getElementById('cancelBtn').onclick=closeModal;
 document.getElementById('modalBg').onclick=e=>{ if(e.target.id==='modalBg') closeModal(); };
 ['sentAmount','recvAmount'].forEach(id=>document.getElementById(id).addEventListener('input',updatePreview));
 document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{filter=b.dataset.f; render();});
+function csvEscape(v){ v=String(v??''); return /[",\n]/.test(v)? '"'+v.replace(/"/g,'""')+'"' : v; }
+function exportCSV(){
+  const totalSent=items.reduce((s,i)=>s+Number(i.sent||0),0);
+  const totalRecv=items.filter(i=>i.received).reduce((s,i)=>s+Number(i.received||0),0);
+  const totalProfit=items.filter(i=>i.received).reduce((s,i)=>s+netOf(i),0);
+  const head=['Person','Date Sent','Amount Sent (INR)','Date Received','Amount Received (INR)','Net (INR)','Status','Note'];
+  const rows=items.map(it=>[it.person,it.sentDate,it.sent,it.recvDate||'',it.received||'',netOf(it)??'',it.received?'Completed':'Pending',it.note||'']);
+  const lines=[head,...rows,['TOTAL','',totalSent,'',totalRecv,totalProfit,'','']];
+  const csv=lines.map(r=>r.map(csvEscape).join(',')).join('\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='payment-earnings-'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
+  URL.revokeObjectURL(a.href);
+}
+function parseCSVLine(line){ const out=[]; let cur='',q=false; for(let i=0;i<line.length;i++){ const c=line[i]; if(q){ if(c==='"'){ if(line[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; } else if(c==='"') q=true; else if(c===','){out.push(cur);cur='';} else cur+=c; } out.push(cur); return out; }
+function importCSV(file){
+  const reader=new FileReader();
+  reader.onload=()=>{
+    const lines=String(reader.result).split(/\r?\n/).filter(l=>l.trim());
+    if(lines.length<2){ alert('No rows found in that CSV.'); return; }
+    const head=parseCSVLine(lines[0]).map(h=>h.trim().toLowerCase());
+    const idx=n=>head.findIndex(h=>h.includes(n));
+    const iP=idx('person'), iSD=idx('date sent'), iS=idx('amount sent'), iRD=idx('date received'), iR=idx('amount received'), iN=idx('note');
+    if(iP<0||iS<0){ alert('That CSV does not look like a payment-earnings export.'); return; }
+    let added=0;
+    lines.slice(1).forEach(line=>{
+      const c=parseCSVLine(line);
+      if((c[iP]||'').trim().toUpperCase()==='TOTAL') return;
+      const sent=Number((c[iS]||'').replace(/[^0-9.-]/g,''));
+      if(!c[iP]||!sent) return;
+      const recvRaw=(c[iR]||'').replace(/[^0-9.-]/g,'');
+      items.unshift({id:Date.now().toString()+Math.random().toString(36).slice(2,7), person:c[iP].trim(), sentDate:c[iSD]||'', sent, received:recvRaw?Number(recvRaw):null, recvDate:c[iRD]||null, note:iN>=0?c[iN]:''});
+      added++;
+    });
+    save(); alert(added? added+' row(s) imported from CSV.' : 'No rows imported.');
+  };
+  reader.readAsText(file);
+}
+document.getElementById('csvBtn').onclick=exportCSV;
+document.getElementById('csvFile').addEventListener('change',e=>{ if(e.target.files[0]) importCSV(e.target.files[0]); e.target.value=''; });
 document.getElementById('form').addEventListener('submit',e=>{
   e.preventDefault();
   const id=document.getElementById('editId').value;
