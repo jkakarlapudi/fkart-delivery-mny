@@ -274,7 +274,7 @@ async function githubSaveCSV(){
     const get=await fetch(url,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
     if(get.ok){ const j=await get.json(); sha=j.sha; }
     const put=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({message:'Update payments.csv from Payment & Earnings Tracker',content:btoa(unescape(encodeURIComponent(csv))),sha:sha||undefined})});
-    if(!put.ok){ const t=await put.text(); ghStatus('GitHub save failed ('+put.status+'). Entry is still saved in this browser — use Save to CSV. Check the token has Contents read/write for this repo only.'); console.warn('GitHub save failed',t); return false; }
+    if(!put.ok){ const t=await put.text(); let msg=''; try{ msg=JSON.parse(t).message||''; }catch(e){} ghStatus('GitHub save failed ('+put.status+(msg?': '+msg:'')+'). Entry is still saved in this browser — use Save to CSV. Check the token has Contents Read and write for fkart-delivery-mny only.'); console.warn('GitHub save failed',t); return false; }
     ghStatus('Saved to GitHub ✓ data/payments.csv updated just now.');
     return true;
   }catch(e){ ghStatus('GitHub save failed — no internet or token problem. Entry is still saved in this browser.'); return false; }
