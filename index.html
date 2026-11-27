@@ -241,7 +241,7 @@ function updatePreview(){
   const net=r-s; el.innerHTML=`Net: <b>${net>=0?'+':''}${inr(net)}</b> &nbsp;•&nbsp; ${s? ((net/s*100).toFixed(1)+'% return') : ''} &nbsp;•&nbsp; Received ${inr(r)} − Sent ${inr(s)}`;
 }
 window.editItem=id=> openModal(items.find(i=>i.id===id));
-window.delItem=id=>{ if(confirm('Delete this entry?')){ items=items.filter(i=>i.id!==id); save(); } };
+window.delItem=id=>{ items=items.filter(i=>i.id!==id); save(); };
 document.getElementById('fab').onclick=()=>openModal(null);
 document.getElementById('cancelBtn').onclick=closeModal;
 document.getElementById('modalBg').onclick=e=>{ if(e.target.id==='modalBg') closeModal(); };
