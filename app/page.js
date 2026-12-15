@@ -37,10 +37,10 @@ export default function Page() {
           setStatus('Found ' + unsaved.length + ' entr' + (unsaved.length === 1 ? 'y' : 'ies') + ' saved only in this browser — retrying server save…');
           const put = await fetch('/api/payments', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: merged }) });
           const pj = await put.json().catch(() => ({}));
-          setStatus(put.ok ? 'Saved to server ✓ data/payments.csv updated in GitHub'
+          setStatus(put.ok ? 'Saved to server ✓ data/payments.csv updated in Vercel Blob'
                            : 'Entry kept in this browser, server save still failing: ' + (pj.error || ('Server ' + put.status)));
         } else {
-          setStatus('Loaded from server ✓ (data/payments.csv via Vercel)');
+          setStatus('Loaded from server ✓ (Vercel Blob)');
         }
       } catch (e) {
         setItems(local);
@@ -85,7 +85,7 @@ export default function Page() {
       const r = await fetch('/api/payments', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: next }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || ('Server ' + r.status));
-      setStatus('Saved to server ✓ data/payments.csv updated in GitHub');
+      setStatus('Saved to server ✓ data/payments.csv updated in Vercel Blob');
     } catch (e) {
       setStatus('Saved in this browser only. Server: ' + e.message);
     }
