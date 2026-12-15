@@ -15,18 +15,34 @@ export default function Page() {
   const [form, setForm] = useState({ id: '', person: '', sent: '', sentDate: today(), received: '', recvDate: '', note: '' });
   const chartRef = useRef(null);
 
-  // Fetch: server (Next.js API -> GitHub CSV) first, browser copy as fallback.
+  // Fetch: server (Next.js API -> GitHub CSV) first, but NEVER overwrite a
+  // browser entry that failed to save to the server. Merge server + local,
+  // and retry saving the merged list. (Bug fix: an empty server CSV used to
+  // wipe a locally-entered entry on reload when the server write had failed.)
   useEffect(() => {
     (async () => {
+      const local = JSON.parse(localStorage.getItem(KEY) || '[]');
       try {
         const r = await fetch('/api/payments', { cache: 'no-store' });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || ('Server ' + r.status));
-        setItems(j.items || []);
-        localStorage.setItem(KEY, JSON.stringify(j.items || []));
-        setStatus('Loaded from server ✓ (data/payments.csv via Vercel)');
+        const server = j.items || [];
+        const keyOf = i => [i.person, i.sentDate, i.sent, i.recvDate || '', i.received || ''].join('|');
+        const serverKeys = new Set(server.map(keyOf));
+        const unsaved = local.filter(i => !serverKeys.has(keyOf(i)));
+        const merged = [...unsaved, ...server];
+        setItems(merged);
+        localStorage.setItem(KEY, JSON.stringify(merged));
+        if (unsaved.length) {
+          setStatus('Found ' + unsaved.length + ' entr' + (unsaved.length === 1 ? 'y' : 'ies') + ' saved only in this browser — retrying server save…');
+          const put = await fetch('/api/payments', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: merged }) });
+          const pj = await put.json().catch(() => ({}));
+          setStatus(put.ok ? 'Saved to server ✓ data/payments.csv updated in Vercel Blob'
+                           : 'Entry kept in this browser, server save still failing: ' + (pj.error || ('Server ' + put.status)));
+        } else {
+          setStatus('Loaded from server ✓ (Vercel Blob)');
+        }
       } catch (e) {
-        const local = JSON.parse(localStorage.getItem(KEY) || '[]');
         setItems(local);
         setStatus('Server not set up yet — showing this browser’s copy. ' + e.message);
       }
@@ -69,7 +85,7 @@ export default function Page() {
       const r = await fetch('/api/payments', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: next }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || ('Server ' + r.status));
-      setStatus('Saved to server ✓ data/payments.csv updated in GitHub');
+      setStatus('Saved to server ✓ data/payments.csv updated in Vercel Blob');
     } catch (e) {
       setStatus('Saved in this browser only. Server: ' + e.message);
     }

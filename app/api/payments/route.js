@@ -1,77 +1,68 @@
+import { put, get } from '@vercel/blob';
 import { buildCSV, parseCSV } from '../../../lib/csv';
 
-// CSV lives in the GitHub repo (data/payments.csv), NOT on Vercel's filesystem
-// (Vercel functions have an ephemeral, read-only filesystem - writes there vanish).
-// This route is the backend: the browser only talks to /api/payments, and the
-// GitHub token stays server-side in a Vercel environment variable.
+// Storage is Vercel Blob: one private CSV file, data/payments.csv.
+// No GitHub token, nothing to paste in the browser. Vercel adds
+// BLOB_READ_WRITE_TOKEN automatically when you connect a Blob store
+// (Project > Storage > Create Database > Blob > Private > Connect).
+// Vercel's filesystem is ephemeral, so the CSV cannot live on disk there.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const OWNER = process.env.GITHUB_OWNER || 'jkakarlapudi';
-const REPO = process.env.GITHUB_REPO || 'fkart-delivery-mny';
-const BRANCH = process.env.GITHUB_BRANCH || 'main';
-const PATH = process.env.CSV_PATH || 'data/payments.csv';
+const PATHNAME = process.env.CSV_PATH || 'data/payments.csv';
 
-function ghHeaders() {
-  const token = process.env.GITHUB_TOKEN;
-  if (!token) return null;
-  return { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-}
-function noToken() {
+function noStore() {
   return Response.json(
-    { error: 'GITHUB_TOKEN is not set in Vercel. Add it in Vercel > Project > Settings > Environment Variables (fine-grained token, only this repo, Contents: Read and write), then redeploy. Entries still save in this browser and via Save to CSV download.' },
+    { error: 'Vercel Blob is not connected yet. In Vercel: Project > Storage > Create Database > Blob > choose Private > Connect to this project, then Redeploy. Entries still save in this browser and via Save to CSV download.' },
     { status: 501 }
   );
 }
-async function ghError(res) {
-  let msg = '';
-  try { msg = (await res.clone().json()).message || ''; } catch {}
+function blobError(e) {
   return Response.json(
-    { error: 'GitHub ' + res.status + (msg ? ': ' + msg : '') + '. Check GITHUB_TOKEN in Vercel: fine-grained, only fkart-delivery-mny, Contents: Read and write, not expired.' },
+    { error: 'Vercel Blob: ' + (e?.message || String(e)) + '. Check the Blob store is connected to this project (BLOB_READ_WRITE_TOKEN in Environment Variables) and redeployed after connecting it.' },
     { status: 502 }
   );
 }
+// Try private first (recommended), fall back to public if the store was created public.
+async function withAccess(fn) {
+  try { return await fn('private'); }
+  catch (e) {
+    if (/access|public|private/i.test(e?.message || '')) return fn('public');
+    throw e;
+  }
+}
 
 export async function GET() {
-  const headers = ghHeaders();
-  if (!headers) return noToken();
-  const url = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/contents/' + PATH + '?ref=' + BRANCH;
-  const res = await fetch(url, { headers, cache: 'no-store' });
-  if (res.status === 404) return Response.json({ items: [], sha: null });
-  if (!res.ok) return ghError(res);
-  const j = await res.json();
-  const csv = Buffer.from(j.content.replace(/\n/g, ''), 'base64').toString('utf8');
-  return Response.json({ items: parseCSV(csv), sha: j.sha, csv });
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return noStore();
+  try {
+    const result = await withAccess(access => get(PATHNAME, { access, useCache: false }));
+    if (!result || result.statusCode === 404 || !result.stream) return Response.json({ items: [] });
+    const csv = await new Response(result.stream).text();
+    return Response.json({ items: parseCSV(csv), csv });
+  } catch (e) {
+    if (e?.name === 'BlobNotFoundError' || /not found/i.test(e?.message || '')) return Response.json({ items: [] });
+    return blobError(e);
+  }
 }
 
 export async function PUT(req) {
-  const headers = ghHeaders();
-  if (!headers) return noToken();
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return noStore();
   const body = await req.json().catch(() => null);
   const items = Array.isArray(body?.items) ? body.items : null;
   if (!items) return Response.json({ error: 'Expected { items: [...] }' }, { status: 400 });
-  const csv = buildCSV(items);
-  const url = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/contents/' + PATH;
-
-  // Always re-read the current sha right before writing, so concurrent edits don't clobber.
-  let sha = body.sha || null;
-  const get = await fetch(url + '?ref=' + BRANCH, { headers, cache: 'no-store' });
-  if (get.ok) sha = (await get.json()).sha;
-  else if (get.status !== 404) return ghError(get);
-
-  const put = await fetch(url, {
-    method: 'PUT',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: 'Update payments.csv from Payment & Earnings Tracker (Vercel)',
-      content: Buffer.from(csv, 'utf8').toString('base64'),
-      branch: BRANCH,
-      ...(sha ? { sha } : {}),
-    }),
-  });
-  if (!put.ok) return ghError(put);
-  const j = await put.json();
-  return Response.json({ ok: true, sha: j.content?.sha || null, commit: j.commit?.sha || null });
+  try {
+    const csv = buildCSV(items);
+    const blob = await withAccess(access => put(PATHNAME, csv, {
+      access,
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: 'text/csv',
+      cacheControlMaxAge: 60,
+    }));
+    return Response.json({ ok: true, pathname: blob.pathname });
+  } catch (e) {
+    return blobError(e);
+  }
 }
 
 export const POST = PUT;
