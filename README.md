@@ -1,30 +1,41 @@
-# Payment & Earnings Tracker — ₹
+# Payment & Earnings Tracker — ₹ (Next.js on Vercel)
 
-Send money in INR, get it back with extra after a few days, and track your profit.
-
+Send money in INR, get it back with extra, track net profit per line, dashboard + growth graph.
 Example: Send **₹1,00,000** → Receive **₹1,10,000** = Net **+₹10,000**
 
-## How it works
+## How CSV works now (Vercel + Next.js)
 
-- Tap the green **+** button to add a new payment: who you sent it to, date sent, amount sent.
-- Later, on the same line, add date received and amount received.
-- **Net is calculated automatically for every line:** Received − Sent.
-- Dashboard shows: Total Net Profit, Total Sent, Total Received, Still Pending, Cumulative Received.
-- Graph shows cumulative profit growing after each repayment.
+Vercel's filesystem is ephemeral/read-only, so the app cannot write `data/payments.csv`
+on disk there. Instead:
 
-## Use it
+- Browser → `GET /api/payments` (Next.js API route) → reads `data/payments.csv` from this GitHub repo
+- Browser → `PUT /api/payments` with the entries → API route rebuilds the CSV and commits it
+  back to `data/payments.csv` in this repo via the GitHub Contents API
+- The GitHub token lives **only** in a Vercel environment variable, never in the browser.
+  No token field in the app anymore. Never paste the token in chat.
 
-Live site (GitHub Pages): https://jkakarlapudi.github.io/fkart-delivery-mny/
+Entries also keep a browser (localStorage) copy as a fallback, and **Save to CSV** /
+**Import CSV** still download/upload the file manually.
 
-Open `index.html` — no install, no server. Your entries are saved in your browser (localStorage) on your device.
+## Vercel setup (one time)
 
-## Save to CSV
+1. Import this repo in Vercel. Framework preset: **Next.js** (auto-detected from `package.json`).
+2. Create a fine-grained GitHub token: only repo `fkart-delivery-mny`,
+   Repository permissions → **Contents: Read and write**. Nothing else.
+3. In Vercel → Project → Settings → Environment Variables, add:
+   - `GITHUB_TOKEN` = that token (Production + Preview)
+   - Optional: `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH`, `CSV_PATH`
+     (defaults: `jkakarlapudi`, `fkart-delivery-mny`, `main`, `data/payments.csv`)
+4. Redeploy. Open the site — the status line should say
+   "Loaded from server ✓" and, after adding an entry, "Saved to server ✓".
 
-Tap **Save to CSV** in the app to download all your entries as `payment-earnings-YYYY-MM-DD.csv` — Person, Date Sent, Amount Sent, Date Received, Amount Received, Net, Status, Note, plus a TOTAL row. Open it in Excel / Google Sheets. Tap **Import CSV** to load a CSV file back into the app.
-
-**Auto-save to GitHub (optional):** in the app, under GitHub save, paste a fine-grained GitHub token (only this repo, Contents: Read and write). The token stays only in that browser. Then every add / edit / delete also writes `data/payments.csv` in this repo. **Never paste your token in chat or share it — paste it only in the app on your own phone.**
+If you see a 403 in the status line, it now shows GitHub's exact message.
+Almost always: token Contents permission is Read-only, the repo isn't selected
+for that token, or the token expired.
 
 ## Files
 
-- `index.html` — the full app (single file)
-- `data/payments.csv` — CSV format / header for the saved values
+- `app/page.js` — UI (dashboard, graph, + button, CSV download/import)
+- `app/api/payments/route.js` — backend: GET/PUT CSV via GitHub API
+- `lib/csv.js` — CSV build/parse shared by frontend and backend
+- `data/payments.csv` — the saved values, committed in this repo
